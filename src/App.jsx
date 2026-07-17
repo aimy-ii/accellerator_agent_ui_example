@@ -9,6 +9,39 @@ import { Client } from "@langchain/langgraph-sdk";
 const API_URL = `${window.location.origin}/agent`;
 const ASSISTANT_ID = "customer_agent";
 
+// Статусы треда (LangGraph): idle/busy/interrupted/error → человеческий вид.
+const STATUS_LABELS = {
+  idle: "готов",
+  busy: "работает…",
+  interrupted: "ждёт ответа",
+  error: "ошибка",
+};
+
+// Название треда для списка. thread_id заказчику ничего не говорит — берём
+// то, что реально узнаваемо: название проекта из state (`spec_title`
+// появляется, как только агент завёл карточку), а до этого — по режиму.
+function threadLabel(t) {
+  const v = t.values || {};
+  if (v.spec_title) return v.spec_title;
+  if (v.mode === "edit") return "Правка проекта";
+  if (v.mode === "create") return "Новый проект";
+  return "Только начали разговор";
+}
+
+// "17 июл, 16:58" — без года (тред живёт недолго) и без relative-магии.
+function formatWhen(iso) {
+  try {
+    return new Date(iso).toLocaleString("ru-RU", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
 // ─── экран логина (JWT) ─────────────────────────────────────────────────────
 function Gate({ onEnter }) {
   const [jwt, setJwt] = useState("");
@@ -204,10 +237,11 @@ function Console({ jwt, onLogout }) {
                 key={t.thread_id}
                 className={"thread-row" + (t.thread_id === threadId ? " active" : "")}
                 onClick={() => openThread(t.thread_id)}
+                title={t.thread_id}
               >
-                <span className="mono">{t.thread_id.slice(0, 8)}…</span>
+                <span className="thread-title">{threadLabel(t)}</span>
                 <span className="thread-meta">
-                  owner {String(t.metadata?.owner ?? "—")} · {t.status ?? ""}
+                  {formatWhen(t.created_at)} · {STATUS_LABELS[t.status] ?? t.status ?? ""}
                 </span>
               </button>
             ))}

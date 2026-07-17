@@ -283,6 +283,30 @@ const myThreads = await client.threads.search({ limit: 50 });
 (`threadId: savedId`), новый `submit`/`resume` пойдёт в тот же тред с той же
 историей.
 
+### Читаемые названия тредов (не рисуй сырой `thread_id`!)
+
+Каждый элемент, который возвращает `threads.search()`, — это не только
+`thread_id`/`metadata`/`status`, но и **`values`** — это состояние графа
+(state) на текущий момент. В нём есть поля, из которых можно собрать
+человеческое название треда, например:
+
+```js
+function threadLabel(t) {
+  const v = t.values || {};
+  if (v.spec_title) return v.spec_title;               // «Сервис расшифровки аудио и видео»
+  if (v.mode === "edit") return "Правка проекта";
+  if (v.mode === "create") return "Новый проект";
+  return "Только начали разговор";
+}
+```
+
+`spec_title` появляется, как только агент завёл карточку проекта (узел
+`create_project`) — до этого момента ориентируйся на `mode` (`"create"` /
+`"edit"`) или просто покажи дату создания (`t.created_at`) и статус
+(`t.status`: `idle` / `busy` / `interrupted` / `error`) — это уже понятнее,
+чем обрубок UUID. Полный список полей `values` — это `AgentState` в
+`src/graph/state.py` агента; не всё из него нужно фронту, но подглядеть можно.
+
 ---
 
 ## 8. Чеклист «с чего начать свою реализацию»
@@ -300,6 +324,7 @@ const myThreads = await client.threads.search({ limit: 50 });
 6. `onCustomEvent` → лёгкий «typing»-индикатор (stage.text + token-стрим), не
    полноценные сообщения в чате.
 7. Список тредов через `client.threads.search()` — это и есть «мои диалоги».
+   Подписывай их не `thread_id`, а `values.spec_title`/`mode` (см. раздел 7).
 8. Кнопка «новый чат» — просто `threadId: null` + `submit({messages: []})`.
    Первое сообщение не нужно — граф сам поведёт диалог с показа проектов.
 
