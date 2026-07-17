@@ -143,6 +143,12 @@ const reader = res.body.getReader();
 Пробрось через прокси своего дев-сервера (Vite/Next/nginx) на путь вроде
 `/agent/*` → `http://agent-host:8123/*`.
 
+В проде так и сделано: `https://internship-accelerator.aimy.expert/agent/*`
+проксируется системным nginx на внутренний `127.0.0.1:18085`, где крутится
+контейнер агента — тот же домен, что у самого фронтенда и `/api/`, поэтому
+это same-origin и никаких CORS-заголовков настраивать не нужно (подробности
+в `accelerator_agent/DEPLOYMENT.md`, раздел 4).
+
 ### 4.2. `apiUrl` для SDK должен быть АБСОЛЮТНЫМ
 
 Грабли, на которых мы уже сломались: `@langchain/langgraph-sdk` строит запросы
