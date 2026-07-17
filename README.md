@@ -26,13 +26,24 @@ npm install && npm start
 ## Настройка адреса агента
 
 Фронт ходит на агента через встроенный прокси Vite (`/agent`) — **это убирает CORS**.
-По умолчанию прокси смотрит на `http://localhost:8123`. Если агент на другом адресе:
+По умолчанию прокси смотрит на `http://localhost:8123` (локальный агент). Если агент
+на другом адресе — задай `AGENT_URL` перед запуском:
 
 ```bash
-AGENT_URL=http://адрес-агента:порт npm start
+# локальный агент на нестандартном порту
+AGENT_URL=http://localhost:8123 npm start
+
+# прод-агент (уже настроенный домен + путь /agent, см. accelerator_agent/DEPLOYMENT.md)
+AGENT_URL=https://internship-accelerator.aimy.expert/agent npm start
 ```
 
-(или поправь `AGENT_URL` в `vite.config.js`)
+(или поправь дефолт `AGENT_URL` прямо в `vite.config.js`)
+
+Важно: это переменная **дев-сервера** (`npm start`/`npm run dev`) — она рулит только
+прокси Vite. Если собираешь статику (`npm run build`) и раздаёшь её отдельно —
+Vite-прокси не работает во время выполнения, и `/agent` должен проксировать уже
+твой собственный веб-сервер/nginx (см. `INTEGRATION.md`, раздел 4.1, и то, как это
+сделано на проде в `accelerator_agent/DEPLOYMENT.md`, раздел 4).
 
 ## Как пользоваться
 
