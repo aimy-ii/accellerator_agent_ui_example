@@ -107,9 +107,10 @@ function Console({ jwt, onLogout }) {
   const [threadId, setThreadId] = useState(null);
   const [tab, setTab] = useState("status");
   const [freeText, setFreeText] = useState("");
-  // Живой индикатор «печатает…» прямо в чате — то же, что летит в статус-панель,
-  // но там на это никто не смотрит. { label: текст текущего шага, typed: стрим токенов }
-  const [live, setLive] = useState(null);
+  // Потокенный стрим в typing-баббле. Текст шага («Пишу ТЗ…») берём из
+  // activeStages — той же логики, что и закреп сверху, иначе параллельный
+  // create_project|done гасит точки, пока generate_spec ещё идёт.
+  const [typed, setTyped] = useState("");
   const stitchGraph = useRef(false);
   const bottomRef = useRef(null);
 
@@ -131,12 +132,12 @@ function Console({ jwt, onLogout }) {
         if ("stage" in data) {
           if (data.stage === "load_projects") stitchGraph.current = true;
           setStatuses((s) => [{ kind: "status", ...data, ts: Date.now() }, ...s]);
-          // Начало шага — заводим новую строку индикатора; конец («done») —
-          // прячем его, к этому моменту в чат уже прилетает настоящее сообщение.
-          setLive(data.phase === "start" ? { label: data.text, typed: "" } : null);
+          // Новый шаг — обнуляем накопленные токены; «done» сам по себе live
+          // не трогает (см. activeStages ниже).
+          if (data.phase === "start") setTyped("");
         } else if ("token" in data) {
           setStatuses((s) => [{ kind: "token", text: data.token, ts: Date.now() }, ...s]);
-          setLive((l) => ({ label: l?.label ?? "", typed: (l?.typed ?? "") + data.token }));
+          setTyped((t) => t + data.token);
         }
       }
     },
@@ -156,16 +157,15 @@ function Console({ jwt, onLogout }) {
   }, []);
 
   useEffect(() => { loadThreads(); }, [loadThreads]);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [thread.messages, thread.interrupt, live]);
   // Страховка: если рана закончился (в том числе с ошибкой) без "done" —
   // индикатор не должен зависать навечно.
-  useEffect(() => { if (!thread.isLoading) setLive(null); }, [thread.isLoading]);
+  useEffect(() => { if (!thread.isLoading) setTyped(""); }, [thread.isLoading]);
 
   // Новый чат: пустой input — граф сам пойдёт за проектами (нужен токен → в config).
   const startNew = () => {
     setThreadId(null);
     setStatuses([]);
-    setLive(null);
+    setTyped("");
     stitchGraph.current = false;
     thread.submit(
       { messages: [] },
@@ -176,7 +176,7 @@ function Console({ jwt, onLogout }) {
 
   // Ответ на паузу: кнопка → resume:{id}; текст → resume:{text}. Токен в config.
   const reply = (payload) => {
-    setLive(null);
+    setTyped("");
     thread.submit(undefined, {
       command: { resume: payload },
       config: { configurable: { user_token: jwt } },
@@ -188,10 +188,12 @@ function Console({ jwt, onLogout }) {
   const openThread = (id) => {
     setThreadId(id);
     setStatuses([]);
+    setTyped("");
   };
 
   // Незавершённые шаги (start без своего done) — чтобы не тонули под лавиной
   // токенов, которые прилетают позже и наверх (список newest-first).
+  // Та же логика кормит и typing-баббл в чате, и закреп в сайдбаре.
   const activeStages = [];
   const seenStages = new Set();
   for (const s of statuses) {
@@ -199,6 +201,11 @@ function Console({ jwt, onLogout }) {
     seenStages.add(s.stage);
     if (s.phase === "start") activeStages.push(s);
   }
+  const live = activeStages.length
+    ? { label: activeStages.map((s) => s.text).filter(Boolean).join(" · "), typed }
+    : null;
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [thread.messages, thread.interrupt, live]);
 
   const interrupt = thread.interrupt;           // текущая пауза (Ask), если есть
   const ask = interrupt?.value ?? null;
@@ -304,6 +311,7 @@ function Console({ jwt, onLogout }) {
                 {activeStages.map((s) => (
                   <div key={"active-" + s.stage} className="status-row active">
                     <span className="ph start pulse">идёт</span>
+                    <span className="dots"><span /><span /><span /></span>
                     <span className="stage">{s.stage}</span>
                     <span className="stx">{s.text}</span>
                   </div>
